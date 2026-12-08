@@ -83,12 +83,12 @@ tokens:
 helm:
   values:
   # Laravel answers /up on any host once it has started. The image's own check requests / on
-  # localhost, which Laravel's host check refuses in production.
+  # localhost, which Laravel's host check refuses in production. The probe keeps the base service's
+  # exec handler: Wodby merges this value into the base one, and a probe may have only one handler.
   - name: readinessProbe
     value:
-      httpGet:
-        path: /up
-        port: 8080
+      exec:
+        command: [curl, --fail, --silent, --output, /dev/null, --max-time, '2', 'http://localhost:8080/up']
       initialDelaySeconds: 3
       failureThreshold: 2
       timeoutSeconds: 3
