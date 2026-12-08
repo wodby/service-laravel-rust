@@ -1,0 +1,133 @@
+name: laravel-rust
+type: service
+from: rust
+fromVersionConstraint: "^1.2.0"
+fromVersion: "1.2.4"
+icon: laravel
+title: Laravel Rust
+guidance: GUIDANCE.md
+labels:
+- laravel
+
+links:
+# Laravel Rust reads its database from DATABASE_URL only. The Rust link's DB_* variables stay for the
+# application's own code.
+- name: db
+  env:
+  - name: DATABASE_URL
+    value: '{{link.database.url}}'
+    secret: true
+# Laravel Rust reads Redis from REDIS_URL only. Queued jobs go to the linked Redis or Valkey.
+- name: redis
+  env:
+  - name: REDIS_URL
+    value: 'redis://:{{link.tokens.password}}@{{link.host}}:{{link.port}}'
+    secret: true
+  - name: QUEUE_CONNECTION
+    value: redis
+
+env:
+- name: APP_KEY
+  value: '{{app_key}}'
+  secret: true
+- name: APP_URL
+  value: '{{service.primaryURL}}'
+# local turns off Laravel's host check and production's confirmation prompts.
+- name: APP_ENV
+  value: local
+  envType: dev
+- name: APP_ENV
+  value: production
+  envType: prod
+- name: APP_ENV
+  value: production
+  envType: staging
+- name: APP_ENV
+  value: production
+  envType: test
+- name: APP_ENV
+  value: production
+  envType: feature
+- name: APP_DEBUG
+  value: 'true'
+  envType: dev
+- name: APP_DEBUG
+  value: 'false'
+  envType: prod
+- name: APP_DEBUG
+  value: 'false'
+  envType: staging
+- name: APP_DEBUG
+  value: 'false'
+  envType: test
+- name: APP_DEBUG
+  value: 'false'
+  envType: feature
+# Laravel listens on 127.0.0.1:8000 unless told otherwise; the service's endpoint is port 8080.
+- name: SERVER_HOST
+  value: 0.0.0.0
+- name: SERVER_PORT
+  value: '8080'
+# Shared by every replica and by the queue worker and scheduler.
+- name: SESSION_DRIVER
+  value: database
+- name: CACHE_STORE
+  value: database
+
+tokens:
+- name: app_key
+  generate:
+    # Laravel uses a 32-character key as the AES-256 key as it is.
+    regex: '[0-9a-zA-Z]{32}'
+
+helm:
+  values:
+  # Laravel answers /up on any host once it has started. The image's own check requests / on
+  # localhost, which Laravel's host check refuses in production.
+  - name: readinessProbe
+    value:
+      httpGet:
+        path: /up
+        port: 8080
+      initialDelaySeconds: 3
+      failureThreshold: 2
+      timeoutSeconds: 3
+      periodSeconds: 5
+
+derivatives:
+- name: laravel-rust-queue
+  icon: laravel
+  title: Laravel Rust Queue
+  args: ['app', 'queue:work']
+  type: service
+  default: true
+  required: false
+- name: laravel-rust-scheduler
+  icon: laravel
+  title: Laravel Rust Scheduler
+  # Runs the due scheduled tasks every minute. Run one replica.
+  args: ['app', 'schedule:work']
+  type: service
+  default: true
+  required: false
+
+build:
+  dockerfile: Dockerfile
+  connect: true
+  boilerplates:
+  - name: laravel-rust
+    title: Laravel Rust boilerplate
+    repo: https://github.com/wodby/laravel-rust-boilerplate
+    branch: main
+
+actions:
+# Runs before the new version rolls out, while the previous version keeps serving, so migrations
+# must keep working with the previous version. Laravel Rust takes no migration lock: this job is the
+# only place migrations run.
+- name: database_migrate
+  title: Run migrate
+  args: ['app', 'migrate', '--force']
+  type: pre_deploy
+
+# The Rust service's workspace builds and runs plain Rust; it has no frontend build or Laravel setup.
+workspace: false
