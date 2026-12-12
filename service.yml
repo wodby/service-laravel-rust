@@ -2,7 +2,7 @@ name: laravel-rust
 type: service
 from: rust
 fromVersionConstraint: "^1.2.0"
-fromVersion: "1.2.4"
+fromVersion: "1.2.5"
 icon: laravel
 title: Laravel Rust
 guidance: GUIDANCE.md
